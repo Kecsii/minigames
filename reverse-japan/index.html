@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visszafelé Japán</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: party game, playful, big and readable when passed around a table
+IDEA: the rising sun of the Japanese flag as the record / play button
+PICTURE: a large vermilion sun disc that pulses with the voice level
+COLOUR and TYPE: indigo night + white, vermilion accent; M PLUS Rounded 1c
+LAYOUT: one centred column, one step per screen, big buttons at the bottom
+*/
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121933);--ink:light-dark(#14193a,#eef0fa);--mute:light-dark(#5a6080,#a4abc8);--panel:light-dark(#f1f2f8,#1c2548);--line:light-dark(#d9dcea,#2c365e);--sun:#e0402b;--sun2:#b02818;--ok:#1f9d6b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "M PLUS Rounded 1c",system-ui,sans-serif;overflow-x:clip}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px max(4vw,16px);border-bottom:1px solid var(--line)}
+.brand{font-weight:800;display:flex;align-items:center;gap:8px}
+.brand i{width:16px;height:16px;border-radius:50%;background:var(--sun);display:inline-block}
+main{max-width:560px;margin:0 auto;padding:clamp(18px,4vw,36px) max(4vw,16px) 40px;display:flex;flex-direction:column;gap:16px;min-height:calc(100dvh - 60px)}
+h1{font-size:clamp(36px,9vw,50px);line-height:1.05;margin:8px 0 0;text-wrap:balance}
+h2{font-size:clamp(26px,7vw,34px);line-height:1.1;margin:0;text-wrap:balance}
+p{margin:0}
+.lead,.note{color:var(--mute)}
+.note{font-size:15px}
+.kicker{color:var(--mute);font-size:15px;font-weight:500}
+.kicker b{color:var(--ink)}
+.word{font-weight:800;font-size:clamp(38px,11vw,62px);line-height:1.05;text-align:center;text-wrap:balance;padding:22px 12px;background:var(--panel);border-radius:20px;overflow-wrap:anywhere}
+.word.sm{font-size:clamp(24px,7vw,32px);padding:12px}
+.dots{letter-spacing:2px;color:var(--sun)}
+.step{font-size:18px}
+.step b{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:15px;margin-right:8px}
+button{font:500 17px "M PLUS Rounded 1c",system-ui,sans-serif;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;padding:0 18px;transition:transform .1s}
+button:active{transform:scale(.97)}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default;transform:none}
+button[data-playing]{background:var(--sun);border-color:var(--sun);color:#fff}
+.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:800;min-height:58px;font-size:18px}
+.link{background:none;border:0;color:var(--mute);text-decoration:underline;min-height:44px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.end{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.stage{display:grid;place-items:center;padding:10px 0}
+.sun{--lvl:0;width:clamp(170px,52vw,220px);aspect-ratio:1;border-radius:50%;border:0;color:#fff;font-weight:800;font-size:22px;background:radial-gradient(circle at 35% 30%,#ff7a5c,var(--sun) 45%,var(--sun2));box-shadow:0 0 0 calc(var(--lvl)*46px) rgba(224,64,43,.22),0 18px 36px -14px rgba(176,40,24,.7);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;transition:box-shadow .08s}
+.sun small{font-size:15px;font-weight:500;opacity:.9}
+.sun.on{background:radial-gradient(circle at 35% 30%,#ff8f75,#c92f1c 50%,#8f1d10)}
+.sun.on::after{content:"";width:22px;height:22px;border-radius:5px;background:#fff;order:-1;margin-bottom:6px}
+.sun.idle{background:radial-gradient(circle at 35% 30%,#ff9c86,#e8705f 50%,#c4594a)}
+.field{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.stepper{display:flex;align-items:center;gap:6px}
+.stepper button{width:52px;padding:0;font-size:24px}
+.stepper b{min-width:44px;text-align:center;font-size:26px}
+.seg{display:flex;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-width:52px;padding:0}
+.seg button[aria-pressed=true]{background:var(--sun);color:#fff}
+details{border-bottom:1px solid var(--line);padding:6px 0 12px}
+summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute)}
+.names{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+input{font:16px "M PLUS Rounded 1c",system-ui,sans-serif;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 12px;width:100%}
+.how{margin:0;padding-left:22px;color:var(--mute);font-size:15px;display:grid;gap:4px}
+.err{background:light-dark(#fde8e4,#3b1c1f);color:light-dark(#8f1d10,#ffb4a6);padding:12px 14px;border-radius:12px;font-size:15px}
+.board{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.board li{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-radius:14px;background:var(--panel);font-size:18px}
+.board li.lead1{background:var(--sun);color:#fff;font-weight:800}
+.board b{font-variant-numeric:tabular-nums}
+.ok{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:800}
+.no{background:var(--panel)}
+.hidden-word{text-align:center;color:var(--mute);font-size:15px}
+@media(prefers-reduced-motion:reduce){.sun{transition:none;box-shadow:0 18px 36px -14px rgba(176,40,24,.7)}}
+</style>
+</head>
+<body>
+<header class="top"><span class="brand"><i></i>Visszafelé Japán</span><button class="link" id="quit" type="button" hidden>Új játék</button></header>
+<main id="app"></main>
+<script src="words.js"></script>
+<script>
+{
+const WORDS = window.WORDS || { 1: ["Sushi", "Ramen", "Tofu"] };
+const LEVELS = Object.keys(WORDS).map(Number).filter(l => (WORDS[l] || []).length).sort((a, b) => a - b);
+const MAX_REC_SECONDS = 8;
+const app = document.getElementById('app');
+const quitBtn = document.getElementById('quit');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const state = {
+  screen: 'setup', count: 4, rounds: 3, names: [],
+  round: 0, turn: 0, scores: [], used: new Set(),
+  word: '', level: 1,
+  orig: null, origRev: null, imit: null, imitRev: null,
+  recording: null, secondsLeft: 0, error: ''
+};
+
+/* ---------- audio ---------- */
+let ctx = null, stream = null, recorder = null, chunks = [], recTimer = 0;
+let source = null, analyser = null, micNode = null, micNodeStream = null, meterRaf = 0;
+const audio = () => ctx || (ctx = new (window.AudioContext || window.webkitAudioContext)());
+
+async function ensureMic() {
+  if (stream && stream.active) return stream;
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  return stream;
+}
+function releaseMic() {
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream = null;
+}
+function stopPlayback() {
+  if (source) { try { source.onended = null; source.stop(); } catch (e) {} source = null; }
+  document.querySelectorAll('[data-playing]').forEach(b => b.removeAttribute('data-playing'));
+}
+function play(buffer, button) {
+  stopPlayback();
+  if (!buffer) return;
+  const c = audio();
+  if (c.state === 'suspended') c.resume();
+  source = c.createBufferSource();
+  source.buffer = buffer;
+  source.connect(c.destination);
+  if (button) button.setAttribute('data-playing', '');
+  source.onended = () => { if (button) button.removeAttribute('data-playing'); source = null; };
+  source.start();
+}
+function reverseBuffer(b) {
+  const out = audio().createBuffer(b.numberOfChannels, b.length, b.sampleRate);
+  for (let ch = 0; ch < b.numberOfChannels; ch++) {
+    const data = b.getChannelData(ch).slice();
+    data.reverse();
+    out.getChannelData(ch).set(data);
+  }
+  return out;
+}
+// Cut silence from both ends so the reversed clip starts right away.
+function trimSilence(b) {
+  const d = b.getChannelData(0);
+  let peak = 0;
+  for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
+  if (peak < 0.004) return null;
+  const threshold = Math.max(0.01, peak * 0.06);
+  let start = 0, end = d.length - 1;
+  while (start < end && Math.abs(d[start]) < threshold) start++;
+  while (end > start && Math.abs(d[end]) < threshold) end--;
+  const pad = Math.floor(b.sampleRate * 0.08);
+  start = Math.max(0, start - pad);
+  end = Math.min(d.length - 1, end + pad);
+  const out = audio().createBuffer(b.numberOfChannels, end - start + 1, b.sampleRate);
+  for (let ch = 0; ch < b.numberOfChannels; ch++) out.getChannelData(ch).set(b.getChannelData(ch).subarray(start, end + 1));
+  return out;
+}
+function startMeter() {
+  const c = audio();
+  if (!analyser) { analyser = c.createAnalyser(); analyser.fftSize = 512; }
+  if (micNodeStream !== stream) {
+    if (micNode) micNode.disconnect();
+    micNode = c.createMediaStreamSource(stream);
+    micNode.connect(analyser);
+    micNodeStream = stream;
+  }
+  const samples = new Uint8Array(analyser.fftSize);
+  const loop = () => {
+    analyser.getByteTimeDomainData(samples);
+    let max = 0;
+    for (const v of samples) { const x = Math.abs(v - 128); if (x > max) max = x; }
+    const sun = document.querySelector('.sun.on');
+    if (sun) sun.style.setProperty('--lvl', Math.min(1, max / 90).toFixed(3));
+    meterRaf = requestAnimationFrame(loop);
+  };
+  loop();
+}
+async function startRecording(which) {
+  stopPlayback();
+  if (!window.MediaRecorder || !navigator.mediaDevices) { state.error = 'unsupported'; render(); return; }
+  try { await ensureMic(); } catch (e) { state.error = 'mic'; render(); return; }
+  const c = audio();
+  if (c.state === 'suspended') await c.resume();
+  chunks = [];
+  recorder = new MediaRecorder(stream);
+  recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+  recorder.onstop = async () => {
+    if (state.screen !== 'record' && state.screen !== 'imitate') { state.recording = null; return; }
+    try {
+      const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+      const decoded = await audio().decodeAudioData(await blob.arrayBuffer());
+      const clip = trimSilence(decoded);
+      if (!clip) state.error = 'silent';
+      else {
+        state.error = '';
+        if (which === 'orig') { state.orig = clip; state.origRev = reverseBuffer(clip); }
+        else { state.imit = clip; state.imitRev = reverseBuffer(clip); }
+      }
+    } catch (e) { state.error = 'decode'; }
+    state.recording = null;
+    render();
+  };
+  recorder.start();
+  state.recording = which;
+  state.secondsLeft = MAX_REC_SECONDS;
+  state.error = '';
+  render();
+  startMeter();
+  recTimer = setInterval(() => {
+    state.secondsLeft--;
+    const el = document.getElementById('left');
+    if (el) el.textContent = state.secondsLeft + ' mp';
+    if (state.secondsLeft <= 0) stopRecording();
+  }, 1000);
+}
+function stopRecording() {
+  clearInterval(recTimer);
+  cancelAnimationFrame(meterRaf);
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+}
+
+/* ---------- game logic ---------- */
+const playerName = i => (state.names[i] || '').trim() || `${i + 1}. játékos`;
+const reciter = () => state.turn;
+const guesser = () => (state.turn + 1) % state.count;
+const levelForRound = r => LEVELS[Math.min(r, LEVELS.length - 1)] || 1;
+
+function pickWord(level) {
+  const order = [...LEVELS].sort((a, b) => Math.abs(a - level) - Math.abs(b - level) || b - a);
+  for (const l of order) {
+    const pool = WORDS[l].filter(w => !state.used.has(w));
+    if (pool.length) {
+      const word = pool[Math.floor(Math.random() * pool.length)];
+      state.used.add(word);
+      return { word, level: l };
+    }
+  }
+  if (!state.used.size) return { word: 'Sushi', level: 1 };
+  state.used.clear();
+  return pickWord(level);
+}
+function resetTurnAudio() {
+  stopPlayback();
+  state.orig = state.origRev = state.imit = state.imitRev = null;
+  state.error = '';
+}
+function newWord() {
+  const pick = pickWord(levelForRound(state.round));
+  state.word = pick.word;
+  state.level = pick.level;
+}
+function startGame() {
+  state.scores = Array(state.count).fill(0);
+  state.round = 0;
+  state.turn = 0;
+  state.used = new Set();
+  resetTurnAudio();
+  state.screen = 'handover';
+}
+function nextTurn() {
+  resetTurnAudio();
+  state.turn++;
+  if (state.turn >= state.count) { state.screen = 'roundEnd'; return; }
+  state.screen = 'handover';
+}
+function quitGame() {
+  stopRecording();
+  resetTurnAudio();
+  releaseMic();
+  state.screen = 'setup';
+}
+
+/* ---------- views ---------- */
+const levelDots = l => { const max = Math.max(...LEVELS, 4); return '●'.repeat(l) + '○'.repeat(Math.max(0, max - l)); };
+const progress = () => `${state.round + 1}. kör / ${state.rounds} · ${state.turn + 1}. forduló / ${state.count}`;
+
+function sunButton(which, label, again) {
+  if (state.recording === which) return `<button class="sun on" data-act="stop" type="button"><span>Állj</span><small id="left">${state.secondsLeft} mp</small></button>`;
+  const busy = state.recording ? 'disabled' : '';
+  const has = which === 'orig' ? state.orig : state.imit;
+  return `<button class="sun ${has ? 'idle' : ''}" data-act="rec" data-v="${which}" type="button" ${busy}><span>${has ? again : label}</span><small>max. ${MAX_REC_SECONDS} mp</small></button>`;
+}
+function errorBox() {
+  const msg = {
+    mic: 'Nem kaptam hozzáférést a mikrofonhoz. Engedélyezd a böngészőben (a címsor melletti ikonnál), majd próbáld újra.',
+    silent: 'Nem hallottam semmit. Próbáld újra, közelebb a telefonhoz.',
+    decode: 'A felvételt nem sikerült feldolgozni. Próbáld újra.',
+    unsupported: 'Ez a böngésző nem tud hangot felvenni. Próbáld Chrome-ban vagy Safariban.'
+  }[state.error];
+  return msg ? `<p class="err" role="alert">${msg}</p>` : '';
+}
+function board() {
+  const order = state.scores.map((s, i) => ({ s, i })).sort((a, b) => b.s - a.s);
+  const top = order.length ? order[0].s : 0;
+  return `<ol class="board">${order.map(p => `<li class="${p.s === top && top > 0 ? 'lead1' : ''}"><span>${esc(playerName(p.i))}</span><b>${p.s} pont</b></li>`).join('')}</ol>`;
+}
+
+const views = {
+  setup: () => `
+    <h1>Mondd vissza, ha tudod!</h1>
+    <p class="lead">Japán szavak visszafelé. Egy játékos felmondja, a telefon megfordítja, ő utánozza, a következő pedig kitalálja.</p>
+    <div class="field"><span>Játékosok száma</span>
+      <div class="stepper"><button type="button" data-act="count" data-v="-1" aria-label="Kevesebb">−</button><b>${state.count}</b><button type="button" data-act="count" data-v="1" aria-label="Több">+</button></div></div>
+    <div class="field"><span>Körök száma</span>
+      <div class="seg">${[1, 2, 3, 4].map(n => `<button type="button" data-act="rounds" data-v="${n}" aria-pressed="${n === state.rounds}">${n}</button>`).join('')}</div></div>
+    <details><summary>Nevek megadása (nem kötelező)</summary>
+      <div class="names">${Array.from({ length: state.count }, (_, i) => `<input data-name="${i}" value="${esc(state.names[i] || '')}" placeholder="${i + 1}. játékos" maxlength="20" autocomplete="off">`).join('')}</div></details>
+    <ol class="how">
+      <li>A kitaláló befogja a fülét, a felmondó megkapja a telefont és a szót.</li>
+      <li>A felmondó felmondja a szót, a telefon visszafelé lejátssza.</li>
+      <li>A felmondó utánozza a visszafelé hangot, a telefon ezt is megfordítja.</li>
+      <li>A kitaláló ezt hallja, és kitalálja az eredeti szót. Ha sikerül, mindketten kapnak egy pontot.</li>
+    </ol>
+    <p class="note">Minden körben nehezebbek a szavak. Körönként mindenki egyszer felmondó.</p>
+    <div class="end"><button class="primary" type="button" data-act="start">Kezdjük</button></div>`,
+
+  handover: () => `
+    <p class="kicker">${progress()}</p>
+    <h2>${esc(playerName(guesser()))}, fogd be a füled!</h2>
+    <p class="lead">A telefon most ide kerül: <b>${esc(playerName(reciter()))}</b>. A szó csak akkor jelenik meg, ha megnyomod a gombot.</p>
+    <div class="stage"><div class="sun" aria-hidden="true"><span>耳</span><small>fület befogni</small></div></div>
+    <div class="end"><button class="primary" type="button" data-act="show">Én vagyok ${esc(playerName(reciter()))}, mutasd a szót</button></div>`,
+
+  record: () => `
+    <p class="kicker">Felmondó: <b>${esc(playerName(reciter()))}</b> · Nehézség <span class="dots">${levelDots(state.level)}</span></p>
+    <div class="word">${esc(state.word)}</div>
+    <p class="step"><b>1</b>Mondd fel rendesen, érthetően.</p>
+    ${errorBox()}
+    <div class="stage">${sunButton('orig', 'Felvétel', 'Újra')}</div>
+    ${state.orig ? `<div class="row"><button type="button" data-act="play" data-v="origRev">◀ Visszafelé</button><button type="button" data-act="play" data-v="orig">Eredeti ▶</button></div>` : ''}
+    <div class="end">
+      <button class="primary" type="button" data-act="toImitate" ${state.orig && !state.recording ? '' : 'disabled'}>Tovább: utánzás</button>
+      <button class="link" type="button" data-act="swap" ${state.recording ? 'disabled' : ''}>Másik szót kérek</button>
+    </div>`,
+
+  imitate: () => `
+    <p class="kicker">Felmondó: <b>${esc(playerName(reciter()))}</b></p>
+    <div class="word sm">${esc(state.word)}</div>
+    <p class="step"><b>2</b>Hallgasd meg a visszafelé változatot, és utánozd minél pontosabban.</p>
+    <button type="button" data-act="play" data-v="origRev" ${state.recording ? 'disabled' : ''}>◀ Minta lejátszása</button>
+    ${errorBox()}
+    <div class="stage">${sunButton('imit', 'Utánzás', 'Újra')}</div>
+    ${state.imit ? `<button type="button" data-act="play" data-v="imitRev">Ellenőrzés: így hallja majd a kitaláló</button>` : ''}
+    <div class="end">
+      <button class="primary" type="button" data-act="toGuess" ${state.imit && !state.recording ? '' : 'disabled'}>Kész, jöhet ${esc(playerName(guesser()))}</button>
+      <button class="link" type="button" data-act="backToRecord" ${state.recording ? 'disabled' : ''}>Vissza az első felvételhez</button>
+    </div>`,
+
+  guess: () => `
+    <p class="kicker">${progress()}</p>
+    <h2>${esc(playerName(guesser()))}, most már hallgathatsz!</h2>
+    <p class="lead">Akárhányszor meghallgathatod. Mi volt az eredeti szó?</p>
+    <div class="stage"><button class="sun" type="button" data-act="play" data-v="imitRev"><span>Lejátszás</span><small>érdemes többször</small></button></div>
+    <p class="hidden-word">A szó rejtve van, amíg fel nem fedi valaki.</p>
+    <div class="end"><button class="primary" type="button" data-act="reveal">Felfedés</button></div>`,
+
+  reveal: () => `
+    <p class="kicker">A megfejtés</p>
+    <div class="word">${esc(state.word)}</div>
+    <div class="row"><button type="button" data-act="play" data-v="imitRev">Amit hallott</button><button type="button" data-act="play" data-v="orig">Eredeti felvétel</button></div>
+    <p class="lead">Kitalálta ${esc(playerName(guesser()))}? Ha igen, ${esc(playerName(guesser()))} és ${esc(playerName(reciter()))} is kap egy pontot.</p>
+    <div class="end"><div class="row"><button class="ok" type="button" data-act="score" data-v="1">Kitalálta</button><button class="no" type="button" data-act="score" data-v="0">Nem találta</button></div></div>`,
+
+  roundEnd: () => {
+    const last = state.round + 1 >= state.rounds;
+    return `
+    <p class="kicker">${last ? 'Vége a játéknak' : `${state.round + 1}. kör vége`}</p>
+    <h2>${last ? 'Végeredmény' : 'Állás'}</h2>
+    ${board()}
+    <div class="end">${last
+      ? `<button class="primary" type="button" data-act="rematch">Visszavágó ugyanígy</button><button type="button" data-act="quit">Új beállítások</button>`
+      : `<button class="primary" type="button" data-act="nextRound">Jöhet a ${state.round + 2}. kör, nehezebb szavakkal</button>`}</div>`;
+  }
+};
+
+function render() {
+  app.innerHTML = views[state.screen]();
+  quitBtn.hidden = state.screen === 'setup';
+  quitBtn.textContent = 'Új játék';
+  delete quitBtn.dataset.armed;
+}
+
+const actions = {
+  count: v => { state.count = Math.min(12, Math.max(2, state.count + Number(v))); render(); },
+  rounds: v => { state.rounds = Number(v); render(); },
+  start: () => { startGame(); render(); },
+  show: () => { newWord(); state.screen = 'record'; render(); },
+  rec: v => startRecording(v),
+  stop: () => stopRecording(),
+  play: (v, btn) => {
+    if (btn.hasAttribute('data-playing')) { stopPlayback(); return; }
+    play(state[v], btn);
+  },
+  swap: () => { resetTurnAudio(); newWord(); render(); },
+  toImitate: () => { stopPlayback(); state.error = ''; state.screen = 'imitate'; render(); },
+  backToRecord: () => { stopPlayback(); state.imit = state.imitRev = null; state.error = ''; state.screen = 'record'; render(); },
+  toGuess: () => { stopPlayback(); state.screen = 'guess'; render(); },
+  reveal: () => { stopPlayback(); state.screen = 'reveal'; render(); },
+  score: v => {
+    if (v === '1') { state.scores[guesser()]++; state.scores[reciter()]++; }
+    nextTurn(); render();
+  },
+  nextRound: () => { state.round++; state.turn = 0; state.screen = 'handover'; render(); },
+  rematch: () => { startGame(); render(); },
+  quit: () => { quitGame(); render(); }
+};
+
+app.addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]');
+  if (!btn || btn.disabled) return;
+  const fn = actions[btn.dataset.act];
+  if (fn) fn(btn.dataset.v, btn);
+});
+app.addEventListener('input', e => {
+  const i = e.target.dataset.name;
+  if (i !== undefined) state.names[Number(i)] = e.target.value;
+});
+quitBtn.addEventListener('click', () => {
+  if (quitBtn.dataset.armed) { quitGame(); render(); return; }
+  quitBtn.dataset.armed = '1';
+  quitBtn.textContent = 'Biztos? Koppints újra';
+  setTimeout(() => { if (quitBtn.dataset.armed) { delete quitBtn.dataset.armed; quitBtn.textContent = 'Új játék'; } }, 3000);
+});
+
+render();
+}
+</script>
+</body>
+</html>
