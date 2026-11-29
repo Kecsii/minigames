@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visszafelé magnó</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: playful but clean, like a pocket tape recorder's controls
+IDEA: a cassette dictaphone whose tape runs backwards
+PICTURE: large waveform "tape" with a moving playhead
+COLOUR and TYPE: deep tape green + recorder orange, Rubik
+LAYOUT: title, tape, big buttons below; single column
+*/
+:root{color-scheme:light dark;--bg:light-dark(#e9f0ee,#0d1a1b);--panel:light-dark(#ffffff,#132628);--ink:light-dark(#0d1a1b,#e6efed);--mute:light-dark(#4d6062,#9db1b2);--tape:light-dark(#0f2426,#081213);--wave:light-dark(#7fd3c4,#7fd3c4);--acc:#ff6b2c;--line:light-dark(#cfdcd9,#21393b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+main{max-width:760px;margin:0 auto;padding:clamp(20px,4vw,48px) max(4vw,16px)}
+h1{font-size:clamp(30px,6vw,46px);line-height:1.05;margin:0 0 6px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 22px;max-width:60ch}
+.deck{background:var(--tape);border-radius:22px;padding:18px;box-shadow:0 18px 40px -20px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.08)}
+.fig{position:relative;height:clamp(150px,32vw,220px);border-radius:12px;overflow:hidden;background:#0a1617}
+.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+.empty{position:absolute;inset:0;display:grid;place-items:center;color:#7d9799;font-size:15px;text-align:center;padding:16px}
+.meta{display:flex;justify-content:space-between;gap:12px;color:#9db1b2;font-size:14px;margin-top:10px;flex-wrap:wrap}
+.meta b{color:#fff;font-weight:500;font-variant-numeric:tabular-nums}
+.ctrl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+button,.filebtn{font:500 17px Rubik,system-ui,sans-serif;min-height:56px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 16px;transition:transform .1s}
+button:active,.filebtn:active{transform:scale(.98)}
+button:focus-visible,.filebtn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+#rec{background:var(--acc);border-color:var(--acc);color:#fff;grid-column:1/-1;font-size:19px;min-height:64px}
+#rec.on{background:#d9321b;border-color:#d9321b}
+#rev{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dot{width:14px;height:14px;border-radius:50%;background:currentColor;flex:none}
+#rec.on .dot{animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){#rec.on .dot{animation:none}}
+.filebtn{grid-column:1/-1;position:relative;font-size:15px;color:var(--mute);min-height:48px}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.row{display:flex;align-items:center;gap:10px;margin-top:16px;flex-wrap:wrap;color:var(--mute);font-size:15px}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{min-height:44px;border:0;border-radius:0;font-size:15px;padding:0 14px}
+.seg button[aria-pressed=true]{background:var(--acc);color:#fff}
+#msg{min-height:1.5em;margin:14px 0 0;font-size:15px;color:var(--mute)}
+#msg.err{color:#d9321b}
+</style>
+</head>
+<body>
+<main>
+<h1>Mondj valamit — visszafelé hallod</h1>
+<p class="sub">Rövid felvétel (max. 10 mp), aztán a szalag hátrafelé fut. Próbáld ki a nevedet, vagy egy szót, amit előre visszafelé gyakoroltál.</p>
+
+<div class="deck">
+  <div class="fig"><canvas id="cv"></canvas><div class="empty" id="empty">Még nincs felvétel</div></div>
+  <div class="meta"><span>Hossz: <b id="dur">0,0 mp</b></span><span id="mode">—</span></div>
+</div>
+
+<div class="ctrl">
+  <button id="rec" type="button"><span class="dot"></span><span id="recl">Felvétel indítása</span></button>
+  <button id="rev" type="button" disabled>◀ Visszafelé</button>
+  <button id="fwd" type="button" disabled>Eredeti ▶</button>
+  <label class="filebtn">Vagy: hangfájl / telefonos diktafon<input id="file" type="file" accept="audio/*" capture></label>
+</div>
+
+<div class="row">Sebesség
+  <div class="seg" id="speed">
+    <button type="button" data-r="0.75" aria-pressed="false">0,75×</button>
+    <button type="button" data-r="1" aria-pressed="true">1×</button>
+    <button type="button" data-r="1.25" aria-pressed="false">1,25×</button>
+  </div>
+</div>
+<p id="msg" role="status"></p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),rec=$('rec'),recl=$('recl'),rev=$('rev'),fwd=$('fwd'),msg=$('msg');
+let ctx=null,buf=null,rbuf=null,src=null,mr=null,stream=null,chunks=[],timer=null;
+let rate=1,playing=null,t0=0,raf=0,shown='rev';
+const MAX=10;
+
+const ac=()=>ctx||(ctx=new (window.AudioContext||window.webkitAudioContext)());
+const say=(t,err)=>{msg.textContent=t;msg.className=err?'err':''};
+const fmt=s=>s.toFixed(1).replace('.',',')+' mp';
+
+function reverse(b){
+  const out=ac().createBuffer(b.numberOfChannels,b.length,b.sampleRate);
+  for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c).slice();d.reverse();out.copyToChannel(d,c)}
+  return out;
+}
+
+function draw(){
+  const W=cv.clientWidth,H=cv.clientHeight,dpr=devicePixelRatio||1;
+  cv.width=W*dpr;cv.height=H*dpr;
+  const g=cv.getContext('2d');g.scale(dpr,dpr);g.clearRect(0,0,W,H);
+  const b=shown==='rev'?rbuf:buf;
+  if(!b)return;
+  const d=b.getChannelData(0),step=Math.max(1,Math.floor(d.length/W)),mid=H/2;
+  let prog=0;
+  if(playing){prog=Math.min(1,(ac().currentTime-t0)*rate/b.duration)}
+  for(let x=0;x<W;x++){
+    let mx=0;for(let i=x*step,e=Math.min(d.length,i+step);i<e;i++){const v=Math.abs(d[i]);if(v>mx)mx=v}
+    const h=Math.max(1,mx*(H*.9));
+    g.fillStyle=playing&&x/W<prog?'#ff6b2c':'#7fd3c4';
+    g.fillRect(x,mid-h/2,1,h);
+  }
+  if(playing){const px=prog*W;g.fillStyle='#fff';g.fillRect(px-1,0,2,H)}
+}
+const ro=new ResizeObserver(draw);ro.observe(cv);
+
+function stop(){
+  if(src){try{src.onended=null;src.stop()}catch(e){}src=null}
+  playing=null;cancelAnimationFrame(raf);
+  rev.textContent='◀ Visszafelé';fwd.textContent='Eredeti ▶';draw();
+}
+function play(kind){
+  if(!buf)return;
+  const was=playing;stop();
+  if(was===kind)return;
+  const c=ac();if(c.state==='suspended')c.resume();
+  src=c.createBufferSource();src.buffer=kind==='rev'?rbuf:buf;src.playbackRate.value=rate;
+  src.connect(c.destination);src.onended=()=>stop();
+  shown=kind;playing=kind;t0=c.currentTime;src.start();
+  $('mode').textContent=kind==='rev'?'Visszafelé ◀':'Előre ▶';
+  (kind==='rev'?rev:fwd).textContent='■ Állj';
+  const loop=()=>{draw();raf=requestAnimationFrame(loop)};loop();
+}
+
+async function load(arr){
+  try{
+    const b=await ac().decodeAudioData(arr);
+    buf=b;rbuf=reverse(b);shown='rev';
+    $('empty').hidden=true;$('dur').textContent=fmt(b.duration);$('mode').textContent='Kész';
+    rev.disabled=fwd.disabled=false;say('');draw();play('rev');
+  }catch(e){say('Ezt a hangot nem sikerült beolvasni. Próbálj egy másik fájlt.',true)}
+}
+
+async function startRec(){
+  ac();stop();
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  }catch(e){
+    say('A mikrofon itt nem érhető el (a beágyazott nézet tiltja). Használd a „hangfájl / telefonos diktafon” gombot — telefonon ez rögtön felvevőt nyit.',true);
+    return;
+  }
+  chunks=[];mr=new MediaRecorder(stream);
+  mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+  mr.onstop=async()=>{
+    stream.getTracks().forEach(t=>t.stop());
+    const blob=new Blob(chunks,{type:mr.mimeType||'audio/webm'});
+    load(await blob.arrayBuffer());
+  };
+  mr.start();rec.classList.add('on');
+  let s=0;recl.textContent='Felvétel… ('+MAX+')';
+  timer=setInterval(()=>{s++;recl.textContent='Felvétel… ('+(MAX-s)+')';if(s>=MAX)endRec()},1000);
+  say('Beszélj! Nyomd meg újra a leállításhoz.');
+}
+function endRec(){
+  clearInterval(timer);rec.classList.remove('on');recl.textContent='Új felvétel';
+  if(mr&&mr.state!=='inactive')mr.stop();
+}
+
+rec.onclick=()=>{mr&&mr.state==='recording'?endRec():startRec()};
+rev.onclick=()=>play('rev');
+fwd.onclick=()=>play('fwd');
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;ac();stop();say('Betöltés…');load(await f.arrayBuffer());e.target.value=''};
+$('speed').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  rate=+b.dataset.r;
+  for(const x of $('speed').children)x.setAttribute('aria-pressed',x===b);
+  if(playing){const k=playing;playing=null;play(k)}
+};
+}
+</script>
+</body>
+</html>
