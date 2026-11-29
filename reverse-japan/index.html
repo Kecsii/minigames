@@ -31,12 +31,10 @@ p{margin:0}
 .kicker b{color:var(--ink)}
 .word{font-weight:800;font-size:clamp(38px,11vw,62px);line-height:1.05;text-align:center;text-wrap:balance;padding:22px 12px;background:var(--panel);border-radius:20px;overflow-wrap:anywhere}
 .word.sm{font-size:clamp(24px,7vw,32px);padding:12px}
-.dots{letter-spacing:2px;color:var(--sun)}
 .step{font-size:18px}
-.step b{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--bg);font-size:15px;margin-right:8px}
 button{font:500 17px "M PLUS Rounded 1c",system-ui,sans-serif;min-height:52px;border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;padding:0 18px;transition:transform .1s}
 button:active{transform:scale(.97)}
-button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 button:disabled{opacity:.4;cursor:default;transform:none}
 button[data-playing]{background:var(--sun);border-color:var(--sun);color:#fff}
 .primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:800;min-height:58px;font-size:18px}
@@ -56,20 +54,22 @@ button[data-playing]{background:var(--sun);border-color:var(--sun);color:#fff}
 .seg{display:flex;border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .seg button{border:0;border-radius:0;min-width:52px;padding:0}
 .seg button[aria-pressed=true]{background:var(--sun);color:#fff}
-details{border-bottom:1px solid var(--line);padding:6px 0 12px}
-summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--mute)}
-.names{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
-input{font:16px "M PLUS Rounded 1c",system-ui,sans-serif;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:0 12px;width:100%}
-.how{margin:0;padding-left:22px;color:var(--mute);font-size:15px;display:grid;gap:4px}
 .err{background:light-dark(#fde8e4,#3b1c1f);color:light-dark(#8f1d10,#ffb4a6);padding:12px 14px;border-radius:12px;font-size:15px}
-.board{display:grid;gap:8px;margin:0;padding:0;list-style:none}
-.board li{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-radius:14px;background:var(--panel);font-size:18px}
-.board li.lead1{background:var(--sun);color:#fff;font-weight:800}
-.board b{font-variant-numeric:tabular-nums}
 .ok{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:800}
 .no{background:var(--panel)}
-.hidden-word{text-align:center;color:var(--mute);font-size:15px}
-@media(prefers-reduced-motion:reduce){.sun{transition:none;box-shadow:0 18px 36px -14px rgba(176,40,24,.7)}}
+.sun.still{width:clamp(150px,44vw,190px)}
+.kanji{font-size:64px;line-height:1}
+.tally{display:flex;flex-direction:column;align-items:center;padding:28px 0}
+.tally b{font-size:clamp(72px,24vw,120px);line-height:1;font-weight:800;color:var(--sun);font-variant-numeric:tabular-nums}
+.tally b span{font-size:.4em;color:var(--mute)}
+.tally>span{color:var(--mute)}
+#app.leave{animation:out .17s ease-in forwards;pointer-events:none}
+#app.enter{animation:in .32s cubic-bezier(.2,.8,.2,1)}
+#app.enter .sun{animation:pop .45s cubic-bezier(.3,1.4,.5,1)}
+@keyframes out{to{opacity:0;transform:translateX(-28px)}}
+@keyframes in{from{opacity:0;transform:translateX(28px)}}
+@keyframes pop{from{transform:scale(.7);opacity:0}}
+@media(prefers-reduced-motion:reduce){#app.leave,#app.enter,#app.enter .sun{animation:none}.sun{transition:none;box-shadow:0 18px 36px -14px rgba(176,40,24,.7)}}
 </style>
 </head>
 <body>
@@ -86,8 +86,8 @@ const quitBtn = document.getElementById('quit');
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 const state = {
-  screen: 'setup', count: 4, rounds: 3, names: [],
-  round: 0, turn: 0, scores: [], used: new Set(),
+  screen: 'setup', count: 4, rounds: 3,
+  round: 0, turn: 0, hits: 0, played: 0, used: new Set(),
   word: '', level: 1,
   orig: null, origRev: null, imit: null, imitRev: null,
   recording: null, secondsLeft: 0, error: ''
@@ -214,9 +214,6 @@ function stopRecording() {
 }
 
 /* ---------- game logic ---------- */
-const playerName = i => (state.names[i] || '').trim() || `${i + 1}. játékos`;
-const reciter = () => state.turn;
-const guesser = () => (state.turn + 1) % state.count;
 const levelForRound = r => LEVELS[Math.min(r, LEVELS.length - 1)] || 1;
 
 function pickWord(level) {
@@ -244,7 +241,8 @@ function newWord() {
   state.level = pick.level;
 }
 function startGame() {
-  state.scores = Array(state.count).fill(0);
+  state.hits = 0;
+  state.played = 0;
   state.round = 0;
   state.turn = 0;
   state.used = new Set();
@@ -254,8 +252,7 @@ function startGame() {
 function nextTurn() {
   resetTurnAudio();
   state.turn++;
-  if (state.turn >= state.count) { state.screen = 'roundEnd'; return; }
-  state.screen = 'handover';
+  state.screen = state.turn >= state.count ? 'roundEnd' : 'handover';
 }
 function quitGame() {
   stopRecording();
@@ -265,113 +262,118 @@ function quitGame() {
 }
 
 /* ---------- views ---------- */
-const levelDots = l => { const max = Math.max(...LEVELS, 4); return '●'.repeat(l) + '○'.repeat(Math.max(0, max - l)); };
-const progress = () => `${state.round + 1}. kör / ${state.rounds} · ${state.turn + 1}. forduló / ${state.count}`;
+const progress = () => `${state.round + 1}. kör · ${state.turn + 1}/${state.count}`;
 
-function sunButton(which, label, again) {
+function sunButton(which, label) {
   if (state.recording === which) return `<button class="sun on" data-act="stop" type="button"><span>Állj</span><small id="left">${state.secondsLeft} mp</small></button>`;
   const busy = state.recording ? 'disabled' : '';
   const has = which === 'orig' ? state.orig : state.imit;
-  return `<button class="sun ${has ? 'idle' : ''}" data-act="rec" data-v="${which}" type="button" ${busy}><span>${has ? again : label}</span><small>max. ${MAX_REC_SECONDS} mp</small></button>`;
+  return `<button class="sun ${has ? 'idle' : ''}" data-act="rec" data-v="${which}" type="button" ${busy}><span>${has ? 'Újra' : label}</span></button>`;
 }
 function errorBox() {
   const msg = {
-    mic: 'Nem kaptam hozzáférést a mikrofonhoz. Engedélyezd a böngészőben (a címsor melletti ikonnál), majd próbáld újra.',
+    mic: 'Nem kaptam hozzáférést a mikrofonhoz. Engedélyezd a böngészőben, majd próbáld újra.',
     silent: 'Nem hallottam semmit. Próbáld újra, közelebb a telefonhoz.',
     decode: 'A felvételt nem sikerült feldolgozni. Próbáld újra.',
     unsupported: 'Ez a böngésző nem tud hangot felvenni. Próbáld Chrome-ban vagy Safariban.'
   }[state.error];
   return msg ? `<p class="err" role="alert">${msg}</p>` : '';
 }
-function board() {
-  const order = state.scores.map((s, i) => ({ s, i })).sort((a, b) => b.s - a.s);
-  const top = order.length ? order[0].s : 0;
-  return `<ol class="board">${order.map(p => `<li class="${p.s === top && top > 0 ? 'lead1' : ''}"><span>${esc(playerName(p.i))}</span><b>${p.s} pont</b></li>`).join('')}</ol>`;
-}
 
 const views = {
   setup: () => `
     <h1>Mondd vissza, ha tudod!</h1>
-    <p class="lead">Japán szavak visszafelé. Egy játékos felmondja, a telefon megfordítja, ő utánozza, a következő pedig kitalálja.</p>
-    <div class="field"><span>Játékosok száma</span>
+    <p class="lead">Mondd fel a japán szót, utánozd visszafelé, a kitaláló pedig találja ki, mi volt.</p>
+    <div class="field"><span>Játékosok</span>
       <div class="stepper"><button type="button" data-act="count" data-v="-1" aria-label="Kevesebb">−</button><b>${state.count}</b><button type="button" data-act="count" data-v="1" aria-label="Több">+</button></div></div>
-    <div class="field"><span>Körök száma</span>
+    <div class="field"><span>Körök</span>
       <div class="seg">${[1, 2, 3, 4].map(n => `<button type="button" data-act="rounds" data-v="${n}" aria-pressed="${n === state.rounds}">${n}</button>`).join('')}</div></div>
-    <details><summary>Nevek megadása (nem kötelező)</summary>
-      <div class="names">${Array.from({ length: state.count }, (_, i) => `<input data-name="${i}" value="${esc(state.names[i] || '')}" placeholder="${i + 1}. játékos" maxlength="20" autocomplete="off">`).join('')}</div></details>
-    <ol class="how">
-      <li>A kitaláló befogja a fülét, a felmondó megkapja a telefont és a szót.</li>
-      <li>A felmondó felmondja a szót, a telefon visszafelé lejátssza.</li>
-      <li>A felmondó utánozza a visszafelé hangot, a telefon ezt is megfordítja.</li>
-      <li>A kitaláló ezt hallja, és kitalálja az eredeti szót. Ha sikerül, mindketten kapnak egy pontot.</li>
-    </ol>
-    <p class="note">Minden körben nehezebbek a szavak. Körönként mindenki egyszer felmondó.</p>
+    <p class="note">Körönként mindenki egyszer felmondó, és minden körben nehezebbek a szavak.</p>
     <div class="end"><button class="primary" type="button" data-act="start">Kezdjük</button></div>`,
 
   handover: () => `
     <p class="kicker">${progress()}</p>
-    <h2>${esc(playerName(guesser()))}, fogd be a füled!</h2>
-    <p class="lead">A telefon most ide kerül: <b>${esc(playerName(reciter()))}</b>. A szó csak akkor jelenik meg, ha megnyomod a gombot.</p>
-    <div class="stage"><div class="sun" aria-hidden="true"><span>耳</span><small>fület befogni</small></div></div>
-    <div class="end"><button class="primary" type="button" data-act="show">Én vagyok ${esc(playerName(reciter()))}, mutasd a szót</button></div>`,
+    <h2>A kitaláló fogja be a fülét!</h2>
+    <p class="lead">Add át a telefont a felmondónak. A szó csak gombnyomásra jelenik meg.</p>
+    <div class="stage"><div class="sun still" aria-hidden="true"><span class="kanji">耳</span></div></div>
+    <div class="end"><button class="primary" type="button" data-act="show">Mutasd a szót</button></div>`,
 
   record: () => `
-    <p class="kicker">Felmondó: <b>${esc(playerName(reciter()))}</b> · Nehézség <span class="dots">${levelDots(state.level)}</span></p>
     <div class="word">${esc(state.word)}</div>
-    <p class="step"><b>1</b>Mondd fel rendesen, érthetően.</p>
+    <p class="step">Mondd fel rendesen, érthetően.</p>
     ${errorBox()}
-    <div class="stage">${sunButton('orig', 'Felvétel', 'Újra')}</div>
-    ${state.orig ? `<div class="row"><button type="button" data-act="play" data-v="origRev">◀ Visszafelé</button><button type="button" data-act="play" data-v="orig">Eredeti ▶</button></div>` : ''}
+    <div class="stage">${sunButton('orig', 'Felvétel')}</div>
+    ${state.orig ? `<button type="button" data-act="play" data-v="origRev" ${state.recording ? 'disabled' : ''}>◀ Meghallgatom visszafelé</button>` : ''}
     <div class="end">
-      <button class="primary" type="button" data-act="toImitate" ${state.orig && !state.recording ? '' : 'disabled'}>Tovább: utánzás</button>
+      <button class="primary" type="button" data-act="toImitate" ${state.orig && !state.recording ? '' : 'disabled'}>Tovább</button>
       <button class="link" type="button" data-act="swap" ${state.recording ? 'disabled' : ''}>Másik szót kérek</button>
     </div>`,
 
   imitate: () => `
-    <p class="kicker">Felmondó: <b>${esc(playerName(reciter()))}</b></p>
     <div class="word sm">${esc(state.word)}</div>
-    <p class="step"><b>2</b>Hallgasd meg a visszafelé változatot, és utánozd minél pontosabban.</p>
-    <button type="button" data-act="play" data-v="origRev" ${state.recording ? 'disabled' : ''}>◀ Minta lejátszása</button>
+    <p class="step">Most utánozd a visszafelé hangot, minél pontosabban.</p>
+    <button type="button" data-act="play" data-v="origRev" ${state.recording ? 'disabled' : ''}>◀ Minta újra</button>
     ${errorBox()}
-    <div class="stage">${sunButton('imit', 'Utánzás', 'Újra')}</div>
-    ${state.imit ? `<button type="button" data-act="play" data-v="imitRev">Ellenőrzés: így hallja majd a kitaláló</button>` : ''}
+    <div class="stage">${sunButton('imit', 'Utánzás')}</div>
+    ${state.imit ? `<button class="link" type="button" data-act="play" data-v="imitRev" ${state.recording ? 'disabled' : ''}>Így hallja majd a kitaláló</button>` : ''}
     <div class="end">
-      <button class="primary" type="button" data-act="toGuess" ${state.imit && !state.recording ? '' : 'disabled'}>Kész, jöhet ${esc(playerName(guesser()))}</button>
-      <button class="link" type="button" data-act="backToRecord" ${state.recording ? 'disabled' : ''}>Vissza az első felvételhez</button>
+      <button class="primary" type="button" data-act="toGuess" ${state.imit && !state.recording ? '' : 'disabled'}>Kész, jöhet a kitaláló</button>
     </div>`,
 
   guess: () => `
     <p class="kicker">${progress()}</p>
-    <h2>${esc(playerName(guesser()))}, most már hallgathatsz!</h2>
+    <h2>Kitaláló, most már hallgathatsz!</h2>
     <p class="lead">Akárhányszor meghallgathatod. Mi volt az eredeti szó?</p>
-    <div class="stage"><button class="sun" type="button" data-act="play" data-v="imitRev"><span>Lejátszás</span><small>érdemes többször</small></button></div>
-    <p class="hidden-word">A szó rejtve van, amíg fel nem fedi valaki.</p>
+    <div class="stage"><button class="sun" type="button" data-act="play" data-v="imitRev"><span>Lejátszás</span></button></div>
     <div class="end"><button class="primary" type="button" data-act="reveal">Felfedés</button></div>`,
 
   reveal: () => `
     <p class="kicker">A megfejtés</p>
     <div class="word">${esc(state.word)}</div>
-    <div class="row"><button type="button" data-act="play" data-v="imitRev">Amit hallott</button><button type="button" data-act="play" data-v="orig">Eredeti felvétel</button></div>
-    <p class="lead">Kitalálta ${esc(playerName(guesser()))}? Ha igen, ${esc(playerName(guesser()))} és ${esc(playerName(reciter()))} is kap egy pontot.</p>
+    <div class="row"><button type="button" data-act="play" data-v="imitRev">Amit hallott</button><button type="button" data-act="play" data-v="orig">Eredeti</button></div>
     <div class="end"><div class="row"><button class="ok" type="button" data-act="score" data-v="1">Kitalálta</button><button class="no" type="button" data-act="score" data-v="0">Nem találta</button></div></div>`,
 
   roundEnd: () => {
     const last = state.round + 1 >= state.rounds;
     return `
     <p class="kicker">${last ? 'Vége a játéknak' : `${state.round + 1}. kör vége`}</p>
-    <h2>${last ? 'Végeredmény' : 'Állás'}</h2>
-    ${board()}
+    <div class="tally"><b>${state.hits}<span>/${state.played}</span></b><span>kitalált szó</span></div>
     <div class="end">${last
-      ? `<button class="primary" type="button" data-act="rematch">Visszavágó ugyanígy</button><button type="button" data-act="quit">Új beállítások</button>`
-      : `<button class="primary" type="button" data-act="nextRound">Jöhet a ${state.round + 2}. kör, nehezebb szavakkal</button>`}</div>`;
+      ? `<button class="primary" type="button" data-act="rematch">Még egy játék</button><button type="button" data-act="quit">Új beállítások</button>`
+      : `<button class="primary" type="button" data-act="nextRound">Jöhet a ${state.round + 2}. kör</button>`}</div>`;
   }
 };
 
-function render() {
+/* ---------- rendering with screen transitions ---------- */
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+let shownScreen = null, renderToken = 0;
+
+function paint() {
   app.innerHTML = views[state.screen]();
   quitBtn.hidden = state.screen === 'setup';
   quitBtn.textContent = 'Új játék';
   delete quitBtn.dataset.armed;
+}
+function render() {
+  const token = ++renderToken;
+  const changed = shownScreen !== null && shownScreen !== state.screen;
+  if (!changed || reducedMotion.matches) {
+    app.classList.remove('leave');
+    paint();
+    shownScreen = state.screen;
+    return;
+  }
+  app.classList.remove('enter');
+  app.classList.add('leave');
+  setTimeout(() => {
+    if (token !== renderToken) return;
+    app.classList.remove('leave');
+    paint();
+    shownScreen = state.screen;
+    void app.offsetWidth;
+    app.classList.add('enter');
+    window.scrollTo(0, 0);
+  }, 170);
 }
 
 const actions = {
@@ -387,13 +389,9 @@ const actions = {
   },
   swap: () => { resetTurnAudio(); newWord(); render(); },
   toImitate: () => { stopPlayback(); state.error = ''; state.screen = 'imitate'; render(); },
-  backToRecord: () => { stopPlayback(); state.imit = state.imitRev = null; state.error = ''; state.screen = 'record'; render(); },
   toGuess: () => { stopPlayback(); state.screen = 'guess'; render(); },
   reveal: () => { stopPlayback(); state.screen = 'reveal'; render(); },
-  score: v => {
-    if (v === '1') { state.scores[guesser()]++; state.scores[reciter()]++; }
-    nextTurn(); render();
-  },
+  score: v => { state.played++; if (v === '1') state.hits++; nextTurn(); render(); },
   nextRound: () => { state.round++; state.turn = 0; state.screen = 'handover'; render(); },
   rematch: () => { startGame(); render(); },
   quit: () => { quitGame(); render(); }
@@ -404,10 +402,6 @@ app.addEventListener('click', e => {
   if (!btn || btn.disabled) return;
   const fn = actions[btn.dataset.act];
   if (fn) fn(btn.dataset.v, btn);
-});
-app.addEventListener('input', e => {
-  const i = e.target.dataset.name;
-  if (i !== undefined) state.names[Number(i)] = e.target.value;
 });
 quitBtn.addEventListener('click', () => {
   if (quitBtn.dataset.armed) { quitGame(); render(); return; }
